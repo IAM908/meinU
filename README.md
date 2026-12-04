@@ -1,65 +1,59 @@
-# meinU
+# MeinU
 
-Plataforma SaaS multi-tenant para la gestión de mesas, sesiones compartidas y pedidos mediante códigos QR en tiempo real para restaurantes.
+![Estado](https://img.shields.io/badge/Estado-En%20Desarrollo-yellow)
+![Node.js](https://img.shields.io/badge/Node.js-Express-green)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)
+![Socket.IO](https://img.shields.io/badge/Realtime-Socket.IO-black)
 
-## Arquitectura y Seguridad
+**MeinU** es una plataforma web tipo SaaS diseñada para digitalizar y agilizar la operación en sala y cocina de restaurantes en tiempo real, eliminando la necesidad de descargar aplicaciones nativas tanto para comensales como para el personal.
 
-* **Identificación mediante UUID v4:** Las entidades principales (`restaurants`, `users`, `tables`, `table_sessions`, `orders`) utilizan claves primarias generadas con `uuid_generate_v4()` en PostgreSQL para garantizar unicidad global entre múltiples locales y evitar ataques de enumeración en las URLs de los códigos QR.
-* **Acceso por PIN dinámico:** Cada código QR apunta de forma permanente al UUID de la mesa, pero la interacción con la cuenta requiere un PIN temporal de 4 dígitos generado por el mesero al aprobar la sesión.
-* **Sincronización en tiempo real:** Comunicación bidireccional con Socket.IO segmentada por salas (`restaurant_<id>`, `table_<id>`, `session_<id>`) para actualizar estados de mesa, participantes y pedidos al instante.
+---
+
+## Arquitectura y Roles del Sistema
+
+El sistema opera bajo una arquitectura **Cliente-Servidor** orientada a eventos con cuatro vistas web diferenciadas:
+
+* **Cliente (Comensal / Anfitrión):** Acceso desde navegador móvil mediante el escaneo de un código QR estático por mesa y validación con PIN dinámico de 4 dígitos. Permite explorar el menú, gestionar un carrito compartido en tiempo real, enviar órdenes y solicitar asistencia o cuenta.
+* **Mesero:** Interfaz móvil operativa para activar mesas, monitorear tiempos de espera, recibir notificaciones web/sonoras instantáneas (pedidos listos o solicitudes de ayuda) y gestionar el cierre de cuenta.
+* **Cocina (KDS - Kitchen Display System):** Pantalla en tiempo real para visualizar comandas entrantes en orden de llegada y actualizar estados de preparación (`Pendiente` → `En preparación` → `Listo`).
+* **Administrador:** Panel de control para gestión del menú (CRUD), precios, impuestos configurables, administración de mesas/QR, personal y reportes de ventas.
+
+---
+
+## Reglas de Negocio Principales
+
+* **RN-01 — Aislamiento de cuenta por mesa:** Cada mesa opera bajo una sesión temporal única activada por el mesero con un PIN dinámico de 4 dígitos y un token JWT de sesión. El primer comensal asume el rol de anfitrión para gestionar participantes e ítems pendientes.
+* **RN-02 — Validación de cierre de cuenta:** Ninguna sesión con consumo (`total > 0`) puede cerrarse ni liberar la mesa hasta que el mesero confirme el cobro presencial.
+* **RN-03 — Cálculo automático en servidor:** El backend actúa como única fuente de verdad, calculando subtotales, impuestos y totales a partir de precios congelados al momento de ordenar.
+* **RN-04 — Bloqueo de cancelación en preparación:** Los clientes solo pueden cancelar platos en estado `Pendiente`. Una vez en `En preparación`, la anulación requiere intervención del mesero o administrador.
+
+---
 
 ## Stack Tecnológico
 
-* **Backend:** Node.js, Express
-* **Base de Datos:** PostgreSQL (`uuid-ossp`)
-* **Tiempo Real:** Socket.IO
-* **Autenticación y Seguridad:** JSON Web Tokens (JWT), bcryptjs, CORS
+* **Backend:** Node.js, Express.js
+* **Tiempo Real:** Socket.IO (WebSockets)
+* **Base de Datos:** PostgreSQL
+* **Seguridad:** JSON Web Tokens (JWT), validación por PIN dinámico y control de acceso basado en roles (RBAC)
+* **Notificaciones:** Web Notifications API y Service Workers
 
-## Estructura de la Base de Datos
+---
 
-* `restaurants`: Configuración por local, tasas de impuestos (`tax_rate`) y cargo por servicio (`service_fee_rate`).
-* `users`: Personal del restaurante con control de roles (`admin`, `waiter`, `kitchen`).
-* `tables`: Mesas físicas vinculadas a un QR único y estados (`available`, `pending_activation`, `active`, `waiting_payment`).
-* `table_sessions`: Sesiones activas por mesa con PIN de acceso y desglose financiero (`subtotal`, `tax_amount`, `service_fee`, `total`).
-* `session_participants`: Comensales unidos a una sesión, con asignación automática de anfitrión (`is_host`).
-* `menu_items`: Catálogo de productos y disponibilidad por restaurante.
-* `orders` y `order_items`: Órdenes enviadas a cocina asociadas a cada sesión y participante.
+## Roadmap del Proyecto
 
-## Instalación y Configuración Local
+- [x] Definición de requerimientos (SRS), roles y reglas de negocio
+- [ ] Diseño del esquema relacional en PostgreSQL
+- [ ] API REST de autenticación y gestión de sesiones por mesa (QR + PIN + JWT)
+- [ ] Endpoints de menú, pedidos y cálculo automático de cuentas
+- [ ] Integración de eventos en tiempo real con Socket.IO (Cocina y Meseros)
+- [ ] Desarrollo de vistas web (Cliente, KDS, Mesero y Administrador)
 
-1. Clonar el repositorio e instalar dependencias:
+---
+
+## Instalación Local
 
 ```bash
-git clone [https://github.com/IAM908/meinU.git](https://github.com/IAM908/meinU.git)
-cd meinU/backend
+git clone [https://github.com/IAM908/meinu.git](https://github.com/IAM908/meinu.git)
+cd meinu
 npm install
-```
-
-2. Crear un archivo `.env` dentro de `backend/` con las credenciales de PostgreSQL y la clave JWT:
-
-```env
-PORT=3000
-DB_USER=postgres
-DB_HOST=localhost
-DB_NAME=meinu
-DB_PASSWORD=tu_password
-DB_PORT=5432
-JWT_SECRET=tu_clave_secreta
-```
-
-3. Ejecutar el script SQL de creación de tablas en PostgreSQL (habilitando la extensión `uuid-ossp`).
-
-4. Iniciar el servidor en modo desarrollo:
-
-```bash
 npm run dev
-```
-
-## Endpoints Principales (`/api/sessions`)
-
-| Método | Ruta | Descripción |
-| :--- | :--- | :--- |
-| `POST` | `/api/sessions/request/:tableId` | Cambia el estado de la mesa a `pending_activation` tras escanear el QR y notifica al restaurante. |
-| `POST` | `/api/sessions/activate/:tableId` | Crea una nueva sesión activa, genera el PIN de 4 dígitos y habilita la mesa. |
-| `POST` | `/api/sessions/join/:tableId` | Valida el PIN de la mesa, registra al comensal y devuelve un JWT de sesión. |
-| `POST` | `/api/sessions/:sessionId/close` | Marca la sesión como pagada/cerrada y libera la mesa a `available`. |
