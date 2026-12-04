@@ -3,7 +3,6 @@ const http = require('http');
 const cors = require('cors');
 const { Server } = require('socket.io');
 require('dotenv').config();
-
 const pool = require('./config/db');
 
 const app = express();
@@ -33,6 +32,12 @@ io.on('connection', (socket) => {
     socket.join(room);
   });
 });
+
+const sessionRoutes = require('./routes/sessionRoutes');
+app.use('/api/sessions', sessionRoutes);
+
+const authRoutes = require('./routes/authRoutes');
+app.use('/api/auth', authRoutes);
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
