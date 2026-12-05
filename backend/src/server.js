@@ -45,6 +45,9 @@ app.use('/api/tables', tableRoutes);
 const menuRoutes = require('./routes/menuRoutes');
 app.use('/api/menu', menuRoutes);
 
+const restaurantRoutes = require('./routes/restaurantRoutes');
+app.use('/api/restaurants', restaurantRoutes);
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Servidor corriendo en http://localhost:${PORT}`);
